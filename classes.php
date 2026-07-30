@@ -32,245 +32,142 @@ $stmt = $pdo->prepare("
     WHERE c.etablissement_id = ?
     GROUP BY c.id
     ORDER BY 
-        CASE c.niveau 
-            WHEN 'primaire' THEN 1 
-            WHEN 'college' THEN 2 
-            ELSE 3 
+        CASE 
+            WHEN c.nom LIKE '%PS%' OR c.nom LIKE '%Petite%' THEN 1
+            WHEN c.nom LIKE '%MS%' OR c.nom LIKE '%Moyenne%' THEN 2
+            WHEN c.nom LIKE '%GS%' OR c.nom LIKE '%Grande%' THEN 3
+            WHEN c.nom LIKE '%CI%' THEN 4
+            WHEN c.nom LIKE '%CP1%' THEN 5
+            WHEN c.nom LIKE '%CP2%' THEN 6
+            WHEN c.nom LIKE '%CP%' THEN 7
+            WHEN c.nom LIKE '%CE1%' THEN 8
+            WHEN c.nom LIKE '%CE2%' THEN 9
+            WHEN c.nom LIKE '%CM1%' THEN 10
+            WHEN c.nom LIKE '%CM2%' THEN 11
+            WHEN c.nom LIKE '%6%' THEN 12
+            WHEN c.nom LIKE '%5%' THEN 13
+            WHEN c.nom LIKE '%4%' THEN 14
+            WHEN c.nom LIKE '%3%' THEN 15
+            WHEN c.nom LIKE '%2%' THEN 16
+            WHEN c.nom LIKE '%1%' THEN 17
+            WHEN c.nom LIKE '%Tle%' OR c.nom LIKE '%Terminale%' THEN 18
+            ELSE 99 
         END,
-        c.nom
+        c.nom ASC
 ");
 $stmt->execute([$etablissement_id]);
 $classes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$totalEleves = array_sum(array_column($classes, 'nb_eleves'));
+$totalFraisRecouvrer = array_sum(array_map(fn($c) => $c['frais_scolaires'] * $c['nb_eleves'], $classes));
+$totalPerçu = array_sum(array_column($classes, 'total_paiements'));
+$totalReste = max(0, $totalFraisRecouvrer - $totalPerçu);
 ?>
 
-<style>
-.main-content {
-    background: #f8fafc;
-    min-height: 100vh;
-    padding: 2rem 0;
-}
-.page-header {
-    background: white;
-    border-radius: 12px;
-    padding: 2rem;
-    margin-bottom: 2rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-}
-.classes-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1.5rem;
-    margin-bottom: 2rem;
-}
-.class-card {
-    background: white;
-    border-radius: 12px;
-    padding: 1.5rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-    transition: all 0.3s ease;
-}
-.class-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 4px 15px rgba(0,0,0,0.12);
-}
-.class-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid #e2e8f0;
-}
-.class-name {
-    font-size: 1.3rem;
-    font-weight: 600;
-    color: #1e293b;
-    margin: 0;
-}
-.class-level {
-    background: #64748b;
-    color: white;
-    padding: 0.3rem 0.8rem;
-    border-radius: 20px;
-    font-size: 0.8rem;
-    font-weight: 500;
-}
-.class-stats {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-}
-.stat-item {
-    text-align: center;
-    padding: 0.8rem;
-    background: #f8fafc;
-    border-radius: 8px;
-}
-.stat-value {
-    font-size: 1.5rem;
-    font-weight: 700;
-    margin-bottom: 0.3rem;
-}
-.stat-label {
-    font-size: 0.8rem;
-    color: #64748b;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-.btn-view {
-    background: #2563eb;
-    color: white;
-    border: none;
-    padding: 0.7rem 1.5rem;
-    border-radius: 8px;
-    font-weight: 500;
-    text-decoration: none;
-    transition: all 0.3s ease;
-    display: block;
-    text-align: center;
-}
-.btn-view:hover {
-    background: #1d4ed8;
-    color: white;
-    transform: translateY(-1px);
-}
-.stats-rectangle {
-    background: white;
-    border-radius: 12px;
-    padding: 2.5rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-}
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 2rem;
-    text-align: center;
-}
-.stat-large {
-    padding: 1rem;
-}
-.stat-large-value {
-    font-size: 2.5rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
-}
-.stat-large-label {
-    color: #64748b;
-    font-size: 1rem;
-    font-weight: 500;
-}
-.text-primary { color: #2563eb; }
-.text-success { color: #10b981; }
-.text-info { color: #06b6d4; }
-.text-warning { color: #f59e0b; }
-
-@media (max-width: 1200px) {
-    .classes-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-    .stats-grid {
-        grid-template-columns: repeat(2, 1fr);
-        gap: 1.5rem;
-    }
-}
-
-@media (max-width: 768px) {
-    .classes-grid {
-        grid-template-columns: 1fr;
-    }
-    .stats-grid {
-        grid-template-columns: 1fr;
-    }
-}
-</style>
-
-<!-- Sidebar -->
 <?php include 'includes/sidebar.php'; ?>
 
-<!-- Contenu principal -->
-<div class="col-md-9 col-lg-10 ms-auto main-content">
-    <div class="container-fluid">
-        <!-- En-tête -->
-        <div class="page-header">
-            <div class="d-flex justify-content-between align-items-start">
-                <div>
-                    <a href="dashboard.php?etablissement=<?= $etablissement_id ?>" class="btn btn-outline-primary btn-sm mb-3">
-                        ← Retour au tableau de bord
-                    </a>
-                    <h1 class="h2 mb-1 text-dark">🏫 Gestion des Classes</h1>
-            
-                </div>
-                <div class="text-end">
-                    <div class="badge bg-<?= $etablissement['couleur'] ?> text-white fs-6 p-3 mb-2">
-                        <?= $etablissement['type'] == 'complexe' ? '🏫 Complexe Scolaire' : '🎓 Collège' ?>
-                    </div>
-                </div>
+<div class="page-wrapper">
+    
+    <!-- En-tête de page -->
+    <div class="page-header-banner">
+        <div class="header-main-info">
+            <div class="breadcrumb-trail">
+                <a href="dashboard.php?etablissement=<?= $etablissement_id ?>">
+                    <i class="fas fa-arrow-left me-1"></i> Tableau de bord
+                </a>
             </div>
+            <h1 class="page-title"><i class="fas fa-chalkboard text-primary me-2"></i>Gestion des Classes</h1>
+            <p class="page-desc">Visualisez les effectifs, frais scolaires et taux de recouvrement par classe.</p>
         </div>
+        <div class="header-side-badge">
+            <span class="badge-tag">
+                <?= $etablissement['type'] == 'complexe' ? '🏫 Complexe Scolaire' : '🎓 Collège Privé' ?>
+            </span>
+        </div>
+    </div>
 
-        <!-- Grille des classes - 3 par ligne -->
-        <div class="classes-grid">
-            <?php foreach($classes as $classe): ?>
-            <div class="class-card">
-                <div class="class-header">
-                    <h3 class="class-name"><?= htmlspecialchars($classe['nom']) ?></h3>
-                    <span class="class-level">
+    <!-- Synthèse financière globale des classes -->
+    <div class="summary-stats-bar">
+        <div class="summary-item">
+            <span class="lbl"><i class="fas fa-door-open me-1"></i> Total Classes</span>
+            <span class="val text-primary"><?= count($classes) ?></span>
+        </div>
+        <div class="summary-item">
+            <span class="lbl"><i class="fas fa-users me-1"></i> Total Élèves</span>
+            <span class="val text-indigo"><?= number_format($totalEleves) ?></span>
+        </div>
+        <div class="summary-item">
+            <span class="lbl"><i class="fas fa-coins me-1"></i> Total Perçu</span>
+            <span class="val text-emerald"><?= number_format($totalPerçu, 0, ',', ' ') ?> <small>FCFA</small></span>
+        </div>
+        <div class="summary-item">
+            <span class="lbl"><i class="fas fa-hourglass-half me-1"></i> Reste à Recouvrer</span>
+            <span class="val text-amber"><?= number_format($totalReste, 0, ',', ' ') ?> <small>FCFA</small></span>
+        </div>
+    </div>
+
+    <!-- Grille Responsive des Classes -->
+    <div class="classes-responsive-grid">
+        <?php foreach($classes as $classe): 
+            $fraisClasseAttendu = $classe['frais_scolaires'] * $classe['nb_eleves'];
+            $resteClasse = max(0, $fraisClasseAttendu - $classe['total_paiements']);
+            $tauxRecouvrement = $fraisClasseAttendu > 0 ? round(($classe['total_paiements'] / $fraisClasseAttendu) * 100) : 0;
+        ?>
+        <div class="class-executive-card" 
+             onclick="window.location.href='classe_detail.php?classe_id=<?= $classe['id'] ?>&etablissement=<?= $etablissement_id ?>'" 
+             style="cursor: pointer;">
+            
+            <div class="card-head">
+                <div class="class-title-group">
+                    <h3><?= htmlspecialchars($classe['nom']) ?></h3>
+                    <span class="level-pill">
                         <?= $classe['niveau'] == 'primaire' ? 'Primaire' : 'Collège' ?>
                     </span>
                 </div>
-                
-                <div class="class-stats">
-                    <div class="stat-item">
-                        <div class="stat-value text-primary"><?= $classe['nb_eleves'] ?></div>
-                        <div class="stat-label">Élèves</div>
-                    </div>
-                    <div class="stat-item">
-                        <div class="stat-value text-success"><?= number_format($classe['frais_scolaires'], 0, ',', ' ') ?></div>
-                        <div class="stat-label">Frais (FCFA)</div>
-                    </div>
-                    <div class="stat-item">
-                        <div class="stat-value text-info"><?= number_format($classe['total_paiements'], 0, ',', ' ') ?></div>
-                        <div class="stat-label">Perçus (FCFA)</div>
-                    </div>
-                    <div class="stat-item">
-                        <div class="stat-value text-warning"><?= number_format($classe['frais_scolaires'] - $classe['total_paiements'], 0, ',', ' ') ?></div>
-                        <div class="stat-label">Reste (FCFA)</div>
-                    </div>
+                <div class="class-pupils-badge">
+                    <i class="fas fa-user-graduate me-1"></i>
+                    <strong><?= $classe['nb_eleves'] ?></strong> élèves
                 </div>
+            </div>
 
-                <a href="classe_detail.php?classe_id=<?= $classe['id'] ?>&etablissement=<?= $etablissement_id ?>" class="btn-view">
-                    👀 Voir le détail
+            <!-- Jauge de recouvrement -->
+            <div class="progress-container">
+                <div class="progress-info">
+                    <span>Recouvrement</span>
+                    <strong><?= $tauxRecouvrement ?>%</strong>
+                </div>
+                <div class="progress-bar-bg">
+                    <div class="progress-bar-fill" style="width: <?= min(100, $tauxRecouvrement) ?>%;"></div>
+                </div>
+            </div>
+
+            <!-- Métriques de la classe -->
+            <div class="class-metrics-grid">
+                <div class="metric-box">
+                    <span class="m-lbl">Tarif / Élève</span>
+                    <span class="m-val"><?= number_format($classe['frais_scolaires'], 0, ',', ' ') ?> <small>FCFA</small></span>
+                </div>
+                <div class="metric-box">
+                    <span class="m-lbl">Perçu</span>
+                    <span class="m-val text-emerald"><?= number_format($classe['total_paiements'], 0, ',', ' ') ?> <small>FCFA</small></span>
+                </div>
+                <div class="metric-box full-width">
+                    <span class="m-lbl">Reste à payer</span>
+                    <span class="m-val text-amber"><?= number_format($resteClasse, 0, ',', ' ') ?> <small>FCFA</small></span>
+                </div>
+            </div>
+
+            <div class="card-action">
+                <a href="classe_detail.php?classe_id=<?= $classe['id'] ?>&etablissement=<?= $etablissement_id ?>" class="btn-class-detail">
+                    <span>Consulter la Liste des Élèves</span>
+                    <i class="fas fa-arrow-right icon-slide"></i>
                 </a>
             </div>
-            <?php endforeach; ?>
-        </div>
 
-        <!-- Rectangle de statistiques couché -->
-        <div class="stats-rectangle">
-            <div class="stats-grid">
-                <div class="stat-large">
-                    <div class="stat-large-value text-primary"><?= count($classes) ?></div>
-                    <div class="stat-large-label">Total Classes</div>
-                </div>
-                <div class="stat-large">
-                    <div class="stat-large-value text-success"><?= array_sum(array_column($classes, 'nb_eleves')) ?></div>
-                    <div class="stat-large-label">Total Élèves</div>
-                </div>
-                <div class="stat-large">
-                    <div class="stat-large-value text-info"><?= number_format(array_sum(array_column($classes, 'frais_scolaires')), 0, ',', ' ') ?></div>
-                    <div class="stat-large-label">Frais Totaux (FCFA)</div>
-                </div>
-                <div class="stat-large">
-                    <div class="stat-large-value text-warning"><?= number_format(array_sum(array_column($classes, 'total_paiements')), 0, ',', ' ') ?></div>
-                    <div class="stat-large-label">Paiements Perçus (FCFA)</div>
-                </div>
-            </div>
         </div>
+        <?php endforeach; ?>
     </div>
+
 </div>
 
 <?php include 'includes/footer.php'; ?>

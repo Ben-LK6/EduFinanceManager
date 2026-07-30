@@ -34,182 +34,185 @@ $stmt = $pdo->prepare("
 ");
 $stmt->execute([$etablissement_id]);
 $stats = $stmt->fetch(PDO::FETCH_ASSOC);
+
+// Derniers paiements enregistrés
+$stmtPaiements = $pdo->prepare("
+    SELECT p.*, el.nom, el.prenom, c.nom as classe_nom
+    FROM paiements p
+    JOIN eleves el ON p.eleve_id = el.id
+    JOIN classes c ON el.classe_id = c.id
+    WHERE c.etablissement_id = ?
+    ORDER BY p.date_paiement DESC, p.id DESC
+    LIMIT 5
+");
+$stmtPaiements->execute([$etablissement_id]);
+$recentPaiements = $stmtPaiements->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
-<style>
-.main-content {
-    background: #f8fafc;
-    min-height: 100vh;
-    padding: 2rem 0;
-}
-.dashboard-header {
-    background: white;
-    border-radius: 12px;
-    padding: 2rem;
-    margin-bottom: 2rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-}
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 1.5rem;
-    margin-bottom: 2rem;
-}
-.stat-card {
-    background: white;
-    border-radius: 12px;
-    padding: 1.5rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-    text-align: center;
-    transition: transform 0.2s ease;
-}
-.stat-card:hover {
-    transform: translateY(-3px);
-}
-.stat-icon {
-    font-size: 2.5rem;
-    margin-bottom: 1rem;
-}
-.stat-number {
-    font-size: 2.2rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
-}
-.stat-label {
-    color: #64748b;
-    font-size: 0.9rem;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    font-weight: 500;
-}
-.actions-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 1.5rem;
-}
-.action-card {
-    background: white;
-    border-radius: 12px;
-    padding: 2rem 1rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-    text-align: center;
-    text-decoration: none;
-    color: inherit;
-    transition: all 0.3s ease;
-}
-.action-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 4px 15px rgba(0,0,0,0.12);
-    color: inherit;
-    text-decoration: none;
-}
-.action-icon {
-    font-size: 3rem;
-    margin-bottom: 1rem;
-}
-.action-label {
-    font-weight: 600;
-    color: #1e293b;
-    margin: 0;
-}
-.breadcrumb {
-    background: none;
-    padding: 0;
-    margin-bottom: 0.5rem;
-}
-.etablissement-badge {
-    font-size: 1.1rem;
-    padding: 0.8rem 1.5rem;
-    border-radius: 25px;
-}
-</style>
+<?php include 'includes/sidebar.php'; ?>
 
-<div class="row">
-    <!-- Sidebar -->
-    <?php include 'includes/sidebar.php'; ?>
+<div class="dashboard-wrapper">
+    
+    <!-- En-tête Tableau de bord -->
+    <div class="dashboard-header-card">
+        <div class="header-left">
+            <div class="breadcrumb-trail">
+                <a href="index.php"><i class="fas fa-home me-1"></i> Établissements</a>
+                <i class="fas fa-chevron-right separator"></i>
+                <span class="text-emerald font-weight-bold"><?= htmlspecialchars($etablissement['nom']) ?></span>
+            </div>
+            <h1 class="dashboard-title text-emerald" style="font-weight: 800; color: #059669;"><?= htmlspecialchars($etablissement['nom']) ?></h1>
+            <p class="dashboard-subtitle">Tableau de bord financier et suivi des effectifs en temps réel.</p>
+        </div>
+    </div>
 
-    <!-- Contenu principal -->
-    <div class="col-md-9 col-lg-10 ms-auto main-content">
-        <div class="container-fluid">
-            <!-- En-tête -->
-            <!-- En-tête professionnelle -->
-<div class="dashboard-header">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <a href="index.php" class="btn btn-outline-primary btn-sm mb-2">
-                ← Retour à l'accueil
+    <!-- Statistiques Clés -->
+    <div class="stats-overview-grid">
+        
+        <div class="stat-executive-card">
+            <div class="stat-icon-glow icon-blue">
+                <i class="fas fa-chalkboard-user"></i>
+            </div>
+            <div class="stat-content">
+                <span class="stat-number"><?= number_format($stats['total_classes']) ?></span>
+                <span class="stat-title">Classes d'Enseignement</span>
+            </div>
+        </div>
+
+        <a href="tous_eleves.php?etablissement=<?= $etablissement_id ?>" class="stat-executive-card" style="text-decoration: none; cursor: pointer;">
+            <div class="stat-icon-glow icon-emerald">
+                <i class="fas fa-user-graduate"></i>
+            </div>
+            <div class="stat-content">
+                <span class="stat-number"><?= number_format($stats['total_eleves']) ?></span>
+                <span class="stat-title">Élèves Inscrits (Annuaire)</span>
+            </div>
+        </a>
+
+        <div class="stat-executive-card">
+            <div class="stat-icon-glow icon-indigo">
+                <i class="fas fa-receipt"></i>
+            </div>
+            <div class="stat-content">
+                <span class="stat-number"><?= number_format($stats['total_paiements']) ?></span>
+                <span class="stat-title">Quittances Enregistrées</span>
+            </div>
+        </div>
+
+        <div class="stat-executive-card highlight-card">
+            <div class="stat-icon-glow icon-amber">
+                <i class="fas fa-vault"></i>
+            </div>
+            <div class="stat-content">
+                <span class="stat-number"><?= number_format($stats['total_montant'], 0, ',', ' ') ?> <small>FCFA</small></span>
+                <span class="stat-title">Total Perçu Établissement</span>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Actions Rapides & Accès Direct -->
+    <div class="section-block">
+        <div class="block-title">
+            <i class="fas fa-bolt text-primary"></i>
+            <h2>Actions &amp; Accès Rapides</h2>
+        </div>
+
+        <div class="actions-cards-grid">
+            <a href="classes.php?etablissement=<?= $etablissement_id ?>" class="quick-action-card">
+                <div class="action-card-icon icon-blue">
+                    <i class="fas fa-door-open"></i>
+                </div>
+                <div class="action-card-text">
+                    <h3>Consulter les Classes</h3>
+                    <p>Liste des classes, effectifs et état des règlements</p>
+                </div>
+                <i class="fas fa-arrow-right action-arrow"></i>
             </a>
-            <h1 class="h2 mb-1 text-dark"><?= htmlspecialchars($etablissement['nom']) ?></h1>
-        </div>
-        <div class="text-end">
-            <div class="badge etablissement-badge bg-<?= $etablissement['couleur'] ?> text-white fs-6 mb-2">
-                <?= $etablissement['type'] == 'complexe' ? '🏫 Complexe Scolaire AKWAABA' : '🎓 Collège Privée AKWAABA' ?>
-            </div>
-        </div>
-    </div>
-</div>
 
-            <!-- Statistiques -->
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="stat-icon">🏫</div>
-                    <div class="stat-number text-primary"><?= $stats['total_classes'] ?></div>
-                    <div class="stat-label">Classes</div>
+            <a href="ajouter_eleve.php?etablissement=<?= $etablissement_id ?>" class="quick-action-card">
+                <div class="action-card-icon icon-emerald">
+                    <i class="fas fa-user-plus"></i>
                 </div>
+                <div class="action-card-text">
+                    <h3>Inscrire un Élève</h3>
+                    <p>Enregistrer une nouvelle inscription d'élève</p>
+                </div>
+                <i class="fas fa-arrow-right action-arrow"></i>
+            </a>
 
-                <div class="stat-card">
-                    <div class="stat-icon">👨‍🎓</div>
-                    <div class="stat-number text-success"><?= $stats['total_eleves'] ?></div>
-                    <div class="stat-label">Élèves</div>
+            <a href="recherche_eleves.php?etablissement=<?= $etablissement_id ?>" class="quick-action-card">
+                <div class="action-card-icon icon-indigo">
+                    <i class="fas fa-search-dollar"></i>
                 </div>
+                <div class="action-card-text">
+                    <h3>Gérer les Paiements</h3>
+                    <p>Rechercher un élève et enregistrer ses versments</p>
+                </div>
+                <i class="fas fa-arrow-right action-arrow"></i>
+            </a>
 
-                <div class="stat-card">
-                    <div class="stat-icon">💳</div>
-                    <div class="stat-number text-info"><?= $stats['total_paiements'] ?></div>
-                    <div class="stat-label">Paiements</div>
+            <a href="statistiques.php?etablissement=<?= $etablissement_id ?>" class="quick-action-card">
+                <div class="action-card-icon icon-amber">
+                    <i class="fas fa-chart-column"></i>
                 </div>
-
-                <div class="stat-card">
-                    <div class="stat-icon">💰</div>
-                    <div class="stat-number text-warning"><?= number_format($stats['total_montant'], 0, ',', ' ') ?> FCFA</div>
-                    <div class="stat-label">Montant Total</div>
+                <div class="action-card-text">
+                    <h3>Rapports &amp; Analytics</h3>
+                    <p>Analyses financières et taux de recouvrement</p>
                 </div>
-            </div>
-
-            <!-- Actions rapides -->
-            <div class="card shadow-sm border-0">
-                <div class="card-header bg-white border-0 py-3">
-                    <h5 class="mb-0 text-primary">🚀 Actions Rapides</h5>
-                </div>
-                <div class="card-body">
-                    <div class="actions-grid">
-                        <a href="classes.php?etablissement=<?= $etablissement_id ?>" class="action-card">
-                            <div class="action-icon">🏫</div>
-                            <p class="action-label">Voir les Classes</p>
-                        </a>
-                        
-                        <a href="ajouter_eleve.php?etablissement=<?= $etablissement_id ?>" class="action-card">
-                            <div class="action-icon">👨‍🎓</div>
-                            <p class="action-label">Ajouter un Élève</p>
-                        </a>
-                        
-                        <a href="recherche_eleves.php?etablissement=<?= $etablissement_id ?>" class="action-card">
-                            <div class="action-icon">💰</div>
-                            <p class="action-label">Gérer Paiements</p>
-                        </a>
-                        
-                        <a href="statistiques.php?etablissement=<?= $etablissement_id ?>" class="action-card">
-                            <div class="action-icon">📈</div>
-                            <p class="action-label">Voir Statistiques</p>
-                        </a>
-                    </div>
-                </div>
-            </div>
+                <i class="fas fa-arrow-right action-arrow"></i>
+            </a>
         </div>
     </div>
+
+    <!-- Dernières Transactions -->
+    <?php if (count($recentPaiements) > 0): ?>
+    <div class="section-block">
+        <div class="block-title">
+            <i class="fas fa-history text-primary"></i>
+            <h2>Dernières Quittances Enregistrées</h2>
+        </div>
+
+        <div class="table-container">
+            <table class="custom-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Élève</th>
+                        <th>Classe</th>
+                        <th>Montant</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($recentPaiements as $p): ?>
+                    <tr>
+                        <td>
+                            <i class="far fa-calendar text-muted me-1"></i>
+                            <?= date('d/m/Y', strtotime($p['date_paiement'])) ?>
+                        </td>
+                        <td>
+                            <strong><?= htmlspecialchars($p['nom'] . ' ' . $p['prenom']) ?></strong>
+                        </td>
+                        <td>
+                            <span class="badge-subtle"><?= htmlspecialchars($p['classe_nom']) ?></span>
+                        </td>
+                        <td>
+                            <strong class="text-success"><?= number_format($p['montant_paye'], 0, ',', ' ') ?> FCFA</strong>
+                        </td>
+                        <td>
+                            <a href="generer_quittance.php?paiement_id=<?= $p['id'] ?>&etablissement=<?= $etablissement_id ?>" target="_blank" class="btn-action-icon" title="Imprimer quittance">
+                                <i class="fas fa-print"></i> Reçu
+                            </a>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <?php endif; ?>
+
 </div>
 
 <?php include 'includes/footer.php'; ?>

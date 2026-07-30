@@ -21,62 +21,91 @@ if (!$etablissement) {
 }
 
 // Récupérer les classes pour les filtres
-$stmt = $pdo->prepare("SELECT * FROM classes WHERE etablissement_id = ? ORDER BY nom");
+$stmt = $pdo->prepare("
+    SELECT * FROM classes WHERE etablissement_id = ? 
+    ORDER BY 
+        CASE 
+            WHEN nom LIKE '%PS%' OR nom LIKE '%Petite%' THEN 1
+            WHEN nom LIKE '%MS%' OR nom LIKE '%Moyenne%' THEN 2
+            WHEN nom LIKE '%GS%' OR nom LIKE '%Grande%' THEN 3
+            WHEN nom LIKE '%CI%' THEN 4
+            WHEN nom LIKE '%CP1%' THEN 5
+            WHEN nom LIKE '%CP2%' THEN 6
+            WHEN nom LIKE '%CP%' THEN 7
+            WHEN nom LIKE '%CE1%' THEN 8
+            WHEN nom LIKE '%CE2%' THEN 9
+            WHEN nom LIKE '%CM1%' THEN 10
+            WHEN nom LIKE '%CM2%' THEN 11
+            WHEN nom LIKE '%6%' THEN 12
+            WHEN nom LIKE '%5%' THEN 13
+            WHEN nom LIKE '%4%' THEN 14
+            WHEN nom LIKE '%3%' THEN 15
+            WHEN nom LIKE '%2%' THEN 16
+            WHEN nom LIKE '%1%' THEN 17
+            WHEN nom LIKE '%Tle%' OR nom LIKE '%Terminale%' THEN 18
+            ELSE 99 
+        END,
+        nom ASC
+");
 $stmt->execute([$etablissement_id]);
 $classes = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Variables de recherche
-$recherche = $_GET['recherche'] ?? '';
+$recherche = trim($_GET['recherche'] ?? '');
 $classe_id = $_GET['classe_id'] ?? '';
 $statut_paiement = $_GET['statut_paiement'] ?? '';
 
-// Construction de la requête de recherche
-$whereConditions = ["c.etablissement_id = ?"];
+// Requête SQL propre avec Subquery pour garantir la compatibilité absolue des filtres
+$sql = "
+    SELECT * FROM (
+        SELECT 
+            el.*,
+            c.nom as classe_nom,
+            c.frais_scolaires,
+            c.couleur_classe,
+            COALESCE(SUM(p.montant_paye), 0) as total_paye,
+            (c.frais_scolaires - COALESCE(SUM(p.montant_paye), 0)) as reste_a_payer,
+            CASE 
+                WHEN c.frais_scolaires > 0 THEN (COALESCE(SUM(p.montant_paye), 0) / c.frais_scolaires) * 100 
+                ELSE 0 
+            END as pourcentage_paye
+        FROM eleves el
+        JOIN classes c ON el.classe_id = c.id
+        LEFT JOIN paiements p ON el.id = p.eleve_id
+        WHERE c.etablissement_id = ?
+        GROUP BY el.id
+    ) as eleve_summary
+    WHERE 1=1
+";
+
 $params = [$etablissement_id];
 
+// Filtre par recherche textuelle (Nom, Prénom, Téléphone)
 if (!empty($recherche)) {
-    $whereConditions[] = "(el.nom LIKE ? OR el.prenom LIKE ? OR el.tel_parent LIKE ?)";
+    $sql .= " AND (nom LIKE ? OR prenom LIKE ? OR tel_parent LIKE ?)";
     $params[] = "%$recherche%";
     $params[] = "%$recherche%";
     $params[] = "%$recherche%";
 }
 
+// Filtre par classe
 if (!empty($classe_id)) {
-    $whereConditions[] = "el.classe_id = ?";
+    $sql .= " AND classe_id = ?";
     $params[] = $classe_id;
 }
-
-// Requête pour récupérer les élèves
-$sql = "
-    SELECT 
-        el.*,
-        c.nom as classe_nom,
-        c.frais_scolaires,
-        c.couleur_classe,
-        COALESCE(SUM(p.montant_paye), 0) as total_paye,
-        (c.frais_scolaires - COALESCE(SUM(p.montant_paye), 0)) as reste_a_payer,
-        (COALESCE(SUM(p.montant_paye), 0) / c.frais_scolaires) * 100 as pourcentage_paye
-    FROM eleves el
-    JOIN classes c ON el.classe_id = c.id
-    LEFT JOIN paiements p ON el.id = p.eleve_id
-    WHERE " . implode(" AND ", $whereConditions) . "
-    GROUP BY el.id
-    HAVING 1=1
-";
 
 // Filtre par statut de paiement
 if (!empty($statut_paiement)) {
     if ($statut_paiement === 'paye') {
-        $sql .= " AND (COALESCE(SUM(p.montant_paye), 0) / c.frais_scolaires) * 100 >= 100";
+        $sql .= " AND pourcentage_paye >= 100";
     } elseif ($statut_paiement === 'en_cours') {
-        $sql .= " AND (COALESCE(SUM(p.montant_paye), 0) / c.frais_scolaires) * 100 > 0 
-                  AND (COALESCE(SUM(p.montant_paye), 0) / c.frais_scolaires) * 100 < 100";
+        $sql .= " AND pourcentage_paye > 0 AND pourcentage_paye < 100";
     } elseif ($statut_paiement === 'impaye') {
-        $sql .= " AND (COALESCE(SUM(p.montant_paye), 0) = 0 OR (COALESCE(SUM(p.montant_paye), 0) / c.frais_scolaires) * 100 = 0)";
+        $sql .= " AND pourcentage_paye = 0";
     }
 }
 
-$sql .= " ORDER BY el.nom, el.prenom";
+$sql .= " ORDER BY nom, prenom";
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
@@ -89,293 +118,235 @@ $total_en_cours = count(array_filter($eleves, fn($e) => $e['pourcentage_paye'] >
 $total_impayes = count(array_filter($eleves, fn($e) => $e['pourcentage_paye'] == 0));
 ?>
 
-<style>
-.main-content {
-    background: #f8fafc;
-    min-height: 100vh;
-    padding: 1.5rem 0;
-}
-.page-header {
-    background: white;
-    border-radius: 8px;
-    padding: 1.25rem;
-    margin-bottom: 1.5rem;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-}
-.search-card {
-    background: white;
-    border-radius: 8px;
-    padding: 1.5rem;
-    margin-bottom: 1.5rem;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-}
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-}
-.stat-item {
-    text-align: center;
-    padding: 1rem;
-    background: white;
-    border-radius: 6px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-}
-.stat-value {
-    font-size: 1.1rem;
-    font-weight: 600;
-    margin-bottom: 0.25rem;
-    color: #1f2937;
-}
-.stat-label {
-    color: #6b7280;
-    font-size: 0.75rem;
-    font-weight: 500;
-}
-.results-card {
-    background: white;
-    border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
-    overflow: hidden;
-}
-.table th {
-    font-weight: 600;
-    color: #374151;
-    font-size: 0.8rem;
-    padding: 0.75rem;
-    background: #f8fafc;
-    border-bottom: 1px solid #e2e8f0;
-}
-.table td {
-    padding: 0.75rem;
-    font-size: 0.85rem;
-    vertical-align: middle;
-    border-bottom: 1px solid #f1f5f9;
-}
-.form-control, .form-select {
-    border: 1px solid #d1d5db;
-    border-radius: 6px;
-    padding: 0.6rem 0.75rem;
-    font-size: 0.85rem;
-}
-.btn-primary {
-    background: #2563eb;
-    border: none;
-    border-radius: 6px;
-    padding: 0.6rem 1.25rem;
-    font-weight: 500;
-    font-size: 0.85rem;
-}
-.btn-outline-secondary {
-    border: 1px solid #6b7280;
-    border-radius: 6px;
-    padding: 0.6rem 1.25rem;
-    font-size: 0.85rem;
-}
-.badge {
-    font-size: 0.75rem;
-    padding: 0.35rem 0.65rem;
-    font-weight: 500;
-}
-.btn-sm {
-    padding: 0.4rem 0.6rem;
-    font-size: 0.8rem;
-}
-</style>
-
-<!-- Sidebar -->
 <?php include 'includes/sidebar.php'; ?>
 
-<!-- Contenu principal -->
-<div class="col-md-9 col-lg-10 ms-auto main-content">
-    <div class="container-fluid">
-        <!-- En-tête -->
-        <div class="page-header">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <a href="dashboard.php?etablissement=<?= $etablissement_id ?>" class="btn btn-outline-secondary btn-sm mb-2">
-                        ← Retour
-                    </a>
-                    <h1 class="h5 mb-1 fw-semibold text-dark">Recherche d'élèves</h1>
-                    <p class="text-muted mb-0 small"><?= htmlspecialchars($etablissement['nom']) ?></p>
-                </div>
-                <div class="text-end">
-                    <div class="badge bg-<?= $etablissement['couleur'] ?> text-white">
-                        Recherche
-                    </div>
-                </div>
+<div class="page-wrapper">
+    
+    <!-- En-tête -->
+    <div class="page-header-banner">
+        <div class="header-main-info">
+            <div class="breadcrumb-trail">
+                <a href="dashboard.php?etablissement=<?= $etablissement_id ?>">
+                    <i class="fas fa-arrow-left me-1"></i> Tableau de bord
+                </a>
             </div>
+            <h1 class="page-title"><i class="fas fa-search-dollar text-primary me-2"></i>Gestion des Élèves &amp; Paiements</h1>
+            <p class="page-desc">Recherchez un élève, vérifiez son état de solde et enregistrez un nouveau paiement.</p>
         </div>
-
-        <!-- Formulaire de recherche -->
-        <div class="search-card">
-            <h6 class="fw-semibold text-dark mb-3">Critères de recherche</h6>
-            <form method="GET">
-                <input type="hidden" name="etablissement" value="<?= $etablissement_id ?>">
-                
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="form-label small">Nom ou téléphone</label>
-                        <input type="text" class="form-control" name="recherche" 
-                               value="<?= htmlspecialchars($recherche) ?>" 
-                               placeholder="Rechercher...">
-                    </div>
-                    
-                    <div class="col-md-3">
-                        <label class="form-label small">Classe</label>
-                        <select class="form-select" name="classe_id">
-                            <option value="">Toutes les classes</option>
-                            <?php foreach($classes as $classe): ?>
-                            <option value="<?= $classe['id'] ?>" 
-                                <?= $classe_id == $classe['id'] ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($classe['nom']) ?>
-                            </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    
-                    <div class="col-md-3">
-                        <label class="form-label small">Statut paiement</label>
-                        <select class="form-select" name="statut_paiement">
-                            <option value="">Tous les statuts</option>
-                            <option value="paye" <?= $statut_paiement === 'paye' ? 'selected' : '' ?>>Payé</option>
-                            <option value="en_cours" <?= $statut_paiement === 'en_cours' ? 'selected' : '' ?>>En cours</option>
-                            <option value="impaye" <?= $statut_paiement === 'impaye' ? 'selected' : '' ?>>Impayé</option>
-                        </select>
-                    </div>
-                    
-                    <div class="col-md-2 d-flex align-items-end">
-                        <button type="submit" class="btn btn-primary w-100">
-                            Rechercher
-                        </button>
-                    </div>
-                </div>
-                
-                <?php if ($recherche || $classe_id || $statut_paiement): ?>
-                <div class="mt-3">
-                    <a href="recherche_eleves.php?etablissement=<?= $etablissement_id ?>" class="btn btn-outline-secondary btn-sm">
-                        Effacer les filtres
-                    </a>
-                </div>
-                <?php endif; ?>
-            </form>
-        </div>
-
-        <!-- Statistiques de recherche -->
-        <div class="stats-grid">
-            <div class="stat-item">
-                <div class="stat-value text-primary"><?= $total_eleves ?></div>
-                <div class="stat-label">Élèves trouvés</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-value text-success"><?= $total_payes ?></div>
-                <div class="stat-label">Payés</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-value text-warning"><?= $total_en_cours ?></div>
-                <div class="stat-label">En cours</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-value text-danger"><?= $total_impayes ?></div>
-                <div class="stat-label">Impayés</div>
-            </div>
-        </div>
-
-        <!-- Résultats de recherche -->
-        <div class="results-card">
-            <div class="p-3 border-bottom bg-light">
-                <h6 class="mb-0 fw-semibold text-dark">
-                    Résultats 
-                    <?php if ($total_eleves > 0): ?>
-                    <span class="badge bg-secondary"><?= $total_eleves ?></span>
-                    <?php endif; ?>
-                </h6>
-            </div>
-            
-            <div class="p-3">
-                <?php if ($total_eleves > 0): ?>
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Élève</th>
-                                <th>Classe</th>
-                                <th>Téléphone</th>
-                                <th>Frais</th>
-                                <th>Payé</th>
-                                <th>Reste</th>
-                                <th>Statut</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach($eleves as $eleve): 
-                                $statut = $eleve['pourcentage_paye'] >= 100 ? 'success' : 
-                                         ($eleve['pourcentage_paye'] > 0 ? 'warning' : 'danger');
-                                $statut_text = $eleve['pourcentage_paye'] >= 100 ? 'Payé' : 
-                                              ($eleve['pourcentage_paye'] > 0 ? 'En cours' : 'Impayé');
-                            ?>
-                            <tr>
-                                <td>
-                                    <div class="fw-medium"><?= htmlspecialchars($eleve['nom']) ?></div>
-                                    <div class="text-muted small"><?= htmlspecialchars($eleve['prenom']) ?></div>
-                                </td>
-                                <td>
-                                    <span class="badge bg-<?= $eleve['couleur_classe'] ?>">
-                                        <?= htmlspecialchars($eleve['classe_nom']) ?>
-                                    </span>
-                                </td>
-                                <td class="small"><?= htmlspecialchars($eleve['tel_parent']) ?></td>
-                                <td class="small"><?= number_format($eleve['frais_scolaires'], 0, ',', ' ') ?></td>
-                                <td class="text-success small fw-medium"><?= number_format($eleve['total_paye'], 0, ',', ' ') ?></td>
-                                <td class="text-danger small fw-medium"><?= number_format($eleve['reste_a_payer'], 0, ',', ' ') ?></td>
-                                <td>
-                                    <span class="badge bg-<?= $statut ?>">
-                                        <?= $statut_text ?>
-                                    </span>
-                                    <div class="text-muted extra-small mt-1"><?= number_format($eleve['pourcentage_paye'], 1) ?>%</div>
-                                </td>
-                                <td>
-                                    <div class="d-flex gap-1">
-                                        <a href="paiements_eleve.php?eleve_id=<?= $eleve['id'] ?>&etablissement=<?= $etablissement_id ?>" 
-                                           class="btn btn-primary btn-sm" title="Paiements">
-                                            💳
-                                        </a>
-                                        <a href="ajouter_paiement.php?eleve_id=<?= $eleve['id'] ?>&etablissement=<?= $etablissement_id ?>" 
-                                           class="btn btn-success btn-sm" title="Nouveau paiement">
-                                            ➕
-                                        </a>
-                                    </div>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-                <?php else: ?>
-                <div class="text-center py-4">
-                    <div class="text-muted mb-3">🔍</div>
-                    <h6 class="text-muted mb-2">Aucun élève trouvé</h6>
-                    <p class="text-muted small mb-3">
-                        <?php if ($recherche || $classe_id || $statut_paiement): ?>
-                        Aucun élève ne correspond à vos critères.
-                        <?php else: ?>
-                        Aucun élève enregistré.
-                        <?php endif; ?>
-                    </p>
-                    <a href="ajouter_eleve.php?etablissement=<?= $etablissement_id ?>" class="btn btn-primary btn-sm">
-                        Ajouter un élève
-                    </a>
-                </div>
-                <?php endif; ?>
-            </div>
+        <div class="header-side-action d-flex align-items-center gap-2">
+            <a href="tous_eleves.php?etablissement=<?= $etablissement_id ?>" class="btn btn-outline" style="border-radius: 12px; font-weight: 700; padding: 0.65rem 1.1rem;">
+                <i class="fas fa-address-book me-1 text-primary"></i> Tous les Élèves
+            </a>
+            <a href="ajouter_eleve.php?etablissement=<?= $etablissement_id ?>" class="btn btn-primary" style="border-radius: 12px; font-weight: 700; padding: 0.65rem 1.2rem;">
+                <i class="fas fa-user-plus me-1"></i> Inscrire un Élève
+            </a>
         </div>
     </div>
+
+    <!-- Formulaire de recherche filtré avec auto-soumission & recherche instantanée -->
+    <div class="search-filter-card">
+        <form method="GET" action="recherche_eleves.php" class="filter-form-grid" id="searchFilterForm">
+            <input type="hidden" name="etablissement" value="<?= $etablissement_id ?>">
+            
+            <div class="form-group flex-2">
+                <label class="form-label"><i class="fas fa-search me-1 text-muted"></i> Élève ou Téléphone</label>
+                <div class="input-icon-group">
+                    <i class="fas fa-search"></i>
+                    <input type="text" class="form-input" id="searchInput" name="recherche" 
+                           value="<?= htmlspecialchars($recherche) ?>" 
+                           placeholder="Tapez un nom, prénom ou contact..."
+                           onkeyup="filterLivePupilsTable()">
+                </div>
+            </div>
+            
+            <div class="form-group flex-1">
+                <label class="form-label"><i class="fas fa-chalkboard me-1 text-muted"></i> Classe</label>
+                <div class="input-icon-group">
+                    <i class="fas fa-door-open"></i>
+                    <select class="form-select" id="selectClasse" name="classe_id" onchange="this.form.submit()">
+                        <option value="">Toutes les classes</option>
+                        <?php foreach($classes as $c): ?>
+                        <option value="<?= $c['id'] ?>" <?= $classe_id == $c['id'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($c['nom']) ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="form-group flex-1">
+                <label class="form-label"><i class="fas fa-filter me-1 text-muted"></i> Statut Règlement</label>
+                <div class="input-icon-group">
+                    <i class="fas fa-info-circle"></i>
+                    <select class="form-select" id="selectStatut" name="statut_paiement" onchange="this.form.submit()">
+                        <option value="">Tous les statuts</option>
+                        <option value="paye" <?= $statut_paiement === 'paye' ? 'selected' : '' ?>>Solde Réglé (Payé)</option>
+                        <option value="en_cours" <?= $statut_paiement === 'en_cours' ? 'selected' : '' ?>>Acompte (En cours)</option>
+                        <option value="impaye" <?= $statut_paiement === 'impaye' ? 'selected' : '' ?>>Aucun Versement (Impayé)</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="form-group btn-group-align">
+                <button type="submit" class="btn btn-primary btn-filter">
+                    <i class="fas fa-search me-1"></i> Filtrer
+                </button>
+                <?php if ($recherche || $classe_id || $statut_paiement): ?>
+                <a href="recherche_eleves.php?etablissement=<?= $etablissement_id ?>" class="btn btn-outline btn-reset" title="Réinitialiser">
+                    <i class="fas fa-times me-1"></i> Effacer
+                </a>
+                <?php endif; ?>
+            </div>
+        </form>
+    </div>
+
+    <!-- Puces Synthèse Résultats -->
+    <div class="results-stats-row">
+        <div class="res-stat-chip">
+            <span class="chip-label">Élèves Trouvés</span>
+            <span id="statCountTotal" class="chip-val text-primary"><?= $total_eleves ?></span>
+        </div>
+        <div class="res-stat-chip">
+            <span class="chip-label">Soldé (100%)</span>
+            <span id="statCountPayes" class="chip-val text-emerald"><?= $total_payes ?></span>
+        </div>
+        <div class="res-stat-chip">
+            <span class="chip-label">Acomptes En cours</span>
+            <span id="statCountEnCours" class="chip-val text-amber"><?= $total_en_cours ?></span>
+        </div>
+        <div class="res-stat-chip">
+            <span class="chip-label">Non payé</span>
+            <span id="statCountImpayes" class="chip-val text-danger"><?= $total_impayes ?></span>
+        </div>
+    </div>
+
+    <!-- Tableau de Résultats -->
+    <div class="table-container">
+        <?php if ($total_eleves > 0): ?>
+        <table class="custom-table responsive-table" id="pupilsSearchTable">
+            <thead>
+                <tr>
+                    <th>Élève</th>
+                    <th>Classe</th>
+                    <th>Téléphone Parent</th>
+                    <th>Total Frais</th>
+                    <th>Montant Payé</th>
+                    <th>Reste à Payer</th>
+                    <th>Statut</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach($eleves as $el): 
+                    $statutClass = $el['pourcentage_paye'] >= 100 ? 'status-success' : 
+                                  ($el['pourcentage_paye'] > 0 ? 'status-warning' : 'status-danger');
+                    $statutText = $el['pourcentage_paye'] >= 100 ? 'Payé' : 
+                                 ($el['pourcentage_paye'] > 0 ? 'En cours' : 'Impayé');
+                    $statutCode = $el['pourcentage_paye'] >= 100 ? 'paye' : 
+                                 ($el['pourcentage_paye'] > 0 ? 'en_cours' : 'impaye');
+                ?>
+                <tr class="pupil-row" 
+                    data-name="<?= htmlspecialchars(strtolower($el['nom'] . ' ' . $el['prenom'])) ?>"
+                    data-phone="<?= htmlspecialchars(strtolower($el['tel_parent'])) ?>"
+                    data-classe="<?= $el['classe_id'] ?>"
+                    data-status="<?= $statutCode ?>">
+                    <td data-label="Élève">
+                        <div class="user-cell">
+                            <div class="avatar-sm"><?= strtoupper(substr($el['nom'], 0, 1)) ?></div>
+                            <div class="user-meta">
+                                <strong><?= htmlspecialchars($el['nom'] . ' ' . $el['prenom']) ?></strong>
+                                <span class="sub-text">Inscrit(e)</span>
+                            </div>
+                        </div>
+                    </td>
+                    <td data-label="Classe">
+                        <span class="badge-subtle"><?= htmlspecialchars($el['classe_nom']) ?></span>
+                    </td>
+                    <td data-label="Téléphone Parent">
+                        <span class="phone-text"><i class="fas fa-phone text-muted me-1"></i><?= htmlspecialchars($el['tel_parent'] ?? 'Non renseigné') ?></span>
+                    </td>
+                    <td data-label="Total Frais">
+                        <strong><?= number_format($el['frais_scolaires'], 0, ',', ' ') ?> FCFA</strong>
+                    </td>
+                    <td data-label="Montant Payé">
+                        <strong class="text-emerald"><?= number_format($el['total_paye'], 0, ',', ' ') ?> FCFA</strong>
+                    </td>
+                    <td data-label="Reste à Payer">
+                        <strong class="<?= $el['reste_a_payer'] > 0 ? 'text-amber' : 'text-muted' ?>">
+                            <?= number_format($el['reste_a_payer'], 0, ',', ' ') ?> FCFA
+                        </strong>
+                    </td>
+                    <td data-label="Statut">
+                        <span class="status-pill <?= $statutClass ?>">
+                            <span class="dot"></span> <?= $statutText ?> (<?= number_format($el['pourcentage_paye'], 0) ?>%)
+                        </span>
+                    </td>
+                    <td data-label="Actions" class="text-end">
+                        <div class="table-actions">
+                            <a href="paiements_eleve.php?eleve_id=<?= $el['id'] ?>&etablissement=<?= $etablissement_id ?>" 
+                               class="btn-action-icon primary" title="Historique des versements">
+                                <i class="fas fa-history"></i>
+                            </a>
+                            <a href="ajouter_paiement.php?eleve_id=<?= $el['id'] ?>&etablissement=<?= $etablissement_id ?>" 
+                               class="btn-action-icon success" title="Enregistrer un nouveau paiement">
+                                <i class="fas fa-plus me-1"></i> Verser
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+        <div id="noResultsLive" class="empty-state-box d-none" style="display: none;">
+            <div class="empty-icon"><i class="fas fa-user-slash"></i></div>
+            <h3>Aucun élève trouvé</h3>
+            <p>Aucun élève ne correspond à votre recherche en cours.</p>
+        </div>
+        <?php else: ?>
+        <div class="empty-state-box">
+            <div class="empty-icon"><i class="fas fa-user-slash"></i></div>
+            <h3>Aucun élève trouvé</h3>
+            <p>Aucun résultat ne correspond aux filtres de recherche sélectionnés.</p>
+            <a href="recherche_eleves.php?etablissement=<?= $etablissement_id ?>" class="btn btn-outline me-2">
+                <i class="fas fa-undo me-1"></i> Réinitialiser les filtres
+            </a>
+            <a href="ajouter_eleve.php?etablissement=<?= $etablissement_id ?>" class="btn btn-primary">
+                <i class="fas fa-user-plus me-1"></i> Inscrire un nouvel élève
+            </a>
+        </div>
+        <?php endif; ?>
+    </div>
+
 </div>
+
+<script>
+function filterLivePupilsTable() {
+    const query = document.getElementById('searchInput').value.toLowerCase().trim();
+    const rows = document.querySelectorAll('#pupilsSearchTable tbody tr.pupil-row');
+    let visibleCount = 0;
+
+    rows.forEach(row => {
+        const name = row.getAttribute('data-name') || '';
+        const phone = row.getAttribute('data-phone') || '';
+
+        const matches = name.includes(query) || phone.includes(query);
+
+        if (matches) {
+            row.style.display = '';
+            visibleCount++;
+        } else {
+            row.style.display = 'none';
+        }
+    });
+
+    const noResBox = document.getElementById('noResultsLive');
+    if (noResBox) {
+        noResBox.style.display = (visibleCount === 0 && rows.length > 0) ? 'block' : 'none';
+    }
+
+    const statTotal = document.getElementById('statCountTotal');
+    if (statTotal) statTotal.innerText = visibleCount;
+}
+</script>
 
 <?php include 'includes/footer.php'; ?>

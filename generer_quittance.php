@@ -6,32 +6,65 @@ $paiement_id = $_GET['paiement_id'] ?? null;
 $etablissement_id = $_GET['etablissement'] ?? null;
 $action = $_GET['action'] ?? 'view';
 
-if (!$paiement_id || !$etablissement_id) {
-    die("Paramètres manquants");
+if (!$paiement_id) {
+    die("Paramètre paiement_id manquant");
 }
 
 // Récupérer les infos du paiement
-$stmt = $pdo->prepare("
-    SELECT 
-        p.*,
-        el.nom as eleve_nom,
-        el.prenom as eleve_prenom,
-        c.nom as classe_nom,
-        c.frais_scolaires,
-        e.nom as etablissement_nom,
-        e.type as etablissement_type
-    FROM paiements p
-    JOIN eleves el ON p.eleve_id = el.id
-    JOIN classes c ON el.classe_id = c.id
-    JOIN etablissements e ON c.etablissement_id = e.id
-    WHERE p.id = ? AND e.id = ?
-");
-$stmt->execute([$paiement_id, $etablissement_id]);
+if ($etablissement_id) {
+    $stmt = $pdo->prepare("
+        SELECT 
+            p.*,
+            el.nom as eleve_nom,
+            el.prenom as eleve_prenom,
+            el.tel_parent,
+            el.email_parent,
+            c.nom as classe_nom,
+            c.frais_scolaires,
+            e.id as etablissement_id,
+            e.nom as etablissement_nom,
+            e.type as etablissement_type,
+            e.telephone as etablissement_tel,
+            e.email as etablissement_email,
+            e.annee_scolaire
+        FROM paiements p
+        JOIN eleves el ON p.eleve_id = el.id
+        JOIN classes c ON el.classe_id = c.id
+        JOIN etablissements e ON c.etablissement_id = e.id
+        WHERE p.id = ? AND e.id = ?
+    ");
+    $stmt->execute([$paiement_id, $etablissement_id]);
+} else {
+    $stmt = $pdo->prepare("
+        SELECT 
+            p.*,
+            el.nom as eleve_nom,
+            el.prenom as eleve_prenom,
+            el.tel_parent,
+            el.email_parent,
+            c.nom as classe_nom,
+            c.frais_scolaires,
+            e.id as etablissement_id,
+            e.nom as etablissement_nom,
+            e.type as etablissement_type,
+            e.telephone as etablissement_tel,
+            e.email as etablissement_email,
+            e.annee_scolaire
+        FROM paiements p
+        JOIN eleves el ON p.eleve_id = el.id
+        JOIN classes c ON el.classe_id = c.id
+        JOIN etablissements e ON c.etablissement_id = e.id
+        WHERE p.id = ?
+    ");
+    $stmt->execute([$paiement_id]);
+}
 $paiement = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$paiement) {
     die("Paiement non trouvé");
 }
+
+$etablissement_id = $paiement['etablissement_id'];
 
 // Calculer les totaux
 $stmt = $pdo->prepare("
@@ -253,6 +286,13 @@ $reste_a_payer = $paiement['frais_scolaires'] - $total_paye;
         .btn-print:hover {
             background: #219a52;
         }
+        .btn-download {
+            background: #4f46e5;
+            color: white;
+        }
+        .btn-download:hover {
+            background: #4338ca;
+        }
         .btn-back {
             background: #7f8c8d;
             color: white;
@@ -300,11 +340,19 @@ $reste_a_payer = $paiement['frais_scolaires'] - $total_paye;
         <div class="header-info">
             <div class="etablissement"><?= htmlspecialchars($paiement['etablissement_nom']) ?></div>
             <div class="autorisation">Autorisation N°124/MEPS/CAB/DC/SGM/DPP/SP du 03/10/2005</div>
-            <div class="telephone">Tél : +229 0197984540 / 0197071164 / 0197011998</div>
+            <div class="telephone">Tél : <?= htmlspecialchars($paiement['etablissement_tel'] ?? '+229 0197984540 / 0197071164') ?></div>
+            <?php if (!empty($paiement['etablissement_email'])): ?>
+            <div class="email" style="font-size:12px; color:#555;">Email : <?= htmlspecialchars($paiement['etablissement_email']) ?></div>
+            <?php endif; ?>
         </div>
     </div>
     <div class="titre">Quittance de Paiement</div>
-    <div class="numero-quittance">N° <?= htmlspecialchars($paiement['numero_quittance']) ?></div>
+    <div style="display:flex; justify-content:center; gap:10px; align-items:center;">
+        <div class="numero-quittance">N° <?= htmlspecialchars($paiement['numero_quittance']) ?></div>
+        <div style="background:#e0e7ff; color:#4f46e5; font-size:13px; font-weight:bold; padding:6px 14px; border-radius:20px;">
+            Année Scolaire : <?= htmlspecialchars($paiement['annee_scolaire'] ?? '2025-2026') ?>
+        </div>
+    </div>
 </div>
         <!-- Montant -->
         <div class="montant">
@@ -331,10 +379,17 @@ $reste_a_payer = $paiement['frais_scolaires'] - $total_paye;
             </div>
         </div>
         
-        <!-- Période -->
-        <div class="info-groupe" style="grid-column: 1 / -1;">
-            <h3>Parent : </h3>
-            <p></p>
+        <!-- Contact Parent -->
+        <div class="info-groupe" style="grid-column: 1 / -1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+                <h3>Contact Parent / Tuteur :</h3>
+                <p>
+                    <?= htmlspecialchars($paiement['tel_parent'] ?? 'Non renseigné') ?>
+                    <?php if (!empty($paiement['email_parent'])): ?>
+                        <span style="font-weight:normal; font-size:14px; color:#4b5563; margin-left:10px;">(<?= htmlspecialchars($paiement['email_parent']) ?>)</span>
+                    <?php endif; ?>
+                </p>
+            </div>
         </div>
         
         <!-- Situation -->
@@ -372,18 +427,72 @@ $reste_a_payer = $paiement['frais_scolaires'] - $total_paye;
         </div>
         
         <!-- Actions -->
-        <div class="actions">
-            <button onclick="window.print()" class="btn btn-print">🖨️ Imprimer le Reçu</button>
+        <?php
+            // Préparation liens WhatsApp & Gmail
+            $whatsapp_num = preg_replace('/[^0-9]/', '', $paiement['tel_parent'] ?? '');
+            $msg_text = "Bonjour, voici la quittance de paiement N° " . $paiement['numero_quittance'] . " d'un montant de " . number_format($paiement['montant_paye'], 0, ',', ' ') . " FCFA pour l'élève " . $paiement['eleve_nom'] . " " . $paiement['eleve_prenom'] . " (" . $paiement['classe_nom'] . "). Merci pour votre confiance ! - " . $paiement['etablissement_nom'];
+            $whatsapp_url = "https://wa.me/" . $whatsapp_num . "?text=" . urlencode($msg_text);
+
+            $email_dest = $paiement['email_parent'] ?? '';
+            $subject_email = "Quittance de paiement - N° " . $paiement['numero_quittance'] . " (" . $paiement['eleve_nom'] . " " . $paiement['eleve_prenom'] . ")";
+            $gmail_url = "https://mail.google.com/mail/?view=cm&fs=1&to=" . urlencode($email_dest) . "&su=" . urlencode($subject_email) . "&body=" . urlencode($msg_text);
+        ?>
+        <div class="actions" style="display:flex; justify-content:center; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button onclick="window.print()" class="btn btn-print">🖨️ Imprimer</button>
+            <button onclick="downloadPDF()" class="btn btn-download">⬇️ PDF</button>
+
+            <?php if (!empty($paiement['tel_parent'])): ?>
+            <button onclick="shareWhatsApp('<?= addslashes($whatsapp_url) ?>')" class="btn" style="background:#25D366; color:white;" title="Envoyer par WhatsApp">
+                💬 WhatsApp
+            </button>
+            <?php endif; ?>
+
+            <?php if (!empty($paiement['email_parent'])): ?>
+            <button onclick="shareGmail('<?= addslashes($gmail_url) ?>')" class="btn" style="background:#ea4335; color:white;" title="Envoyer par Gmail">
+                ✉️ Gmail
+            </button>
+            <?php endif; ?>
+
             <a href="paiements_eleve.php?eleve_id=<?= $paiement['eleve_id'] ?>&etablissement=<?= $etablissement_id ?>" class="btn btn-back">⬅️ Retour</a>
         </div>
     </div>
 
-    <?php if ($action === 'print'): ?>
     <script>
-        window.onload = function() {
-            window.print();
-        };
+        function downloadPDF() {
+            const msg = "💡 Pour télécharger la quittance en PDF :\n\n" +
+                        "1. La fenêtre d'impression s'ouvre\n" +
+                        "2. Destination : Choisir « Enregistrer au format PDF »\n" +
+                        "3. Enregistrer sur votre appareil\n\nCliquez sur OK pour imprimer/enregistrer.";
+            if (confirm(msg)) {
+                window.print();
+            }
+        }
+
+        function shareWhatsApp(url) {
+            const confirmMsg = "📲 ASTUCE POUR JOINDRE LE REÇU PDF :\n\n" +
+                               "1. Le message texte s'ouvrira dans WhatsApp avec les détails du paiement.\n" +
+                               "2. Si vous voulez aussi joindre le fichier PDF, cliquez d'abord sur « ⬇️ PDF » pour enregistrer le reçu.\n" +
+                               "3. Ensuite dans WhatsApp, utilisez le trombone (🖇️) pour joindre le PDF enregistré.\n\n" +
+                               "Voulez-vous ouvrir WhatsApp maintenant ?";
+            if (confirm(confirmMsg)) {
+                window.open(url, '_blank');
+            }
+        }
+
+        function shareGmail(url) {
+            const confirmMsg = "✉️ ASTUCE POUR JOINDRE LE REÇU PDF :\n\n" +
+                               "1. Gmail s'ouvrira avec l'adresse du parent, l'objet et le texte pré-remplis.\n" +
+                               "2. Pensez à cliquer sur « ⬇️ PDF » si ce n'est pas fait pour télécharger la quittance.\n" +
+                               "3. Dans Gmail, cliquez sur le trombone (🖇️) pour joindre le fichier PDF télécharge.\n\n" +
+                               "Voulez-vous ouvrir Gmail maintenant ?";
+            if (confirm(confirmMsg)) {
+                window.open(url, '_blank');
+            }
+        }
+
+        <?php if ($action === 'print'): ?>
+        window.onload = function() { window.print(); };
+        <?php endif; ?>
     </script>
-    <?php endif; ?>
 </body>
 </html>

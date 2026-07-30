@@ -3,9 +3,9 @@ include 'includes/auth.php';
 include 'includes/config.php';
 include 'includes/header.php';
 
-// Récupérer les statistiques globales
+// Statistiques globales
 $stats = $pdo->query("
-    SELECT 
+    SELECT
         COUNT(DISTINCT e.id) as total_etablissements,
         COUNT(DISTINCT c.id) as total_classes,
         COUNT(DISTINCT el.id) as total_eleves,
@@ -17,199 +17,149 @@ $stats = $pdo->query("
     LEFT JOIN paiements p ON el.id = p.eleve_id
 ")->fetch(PDO::FETCH_ASSOC);
 
-// Récupérer les établissements
-$etablissements = $pdo->query("SELECT * FROM etablissements")->fetchAll(PDO::FETCH_ASSOC);
+// Récupération des 2 établissements avec détails des classes
+$etablissements = $pdo->query("SELECT * FROM etablissements ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
-<style>
-    .main-container {
-        background: #f8fafc;
-        min-height: 100vh;
-        padding: 2rem 0;
-    }
-    .content-wrapper {
-        max-width: 1200px;
-        margin: 0 auto;
-        padding: 0 1rem;
-    }
-    .page-header {
-        text-align: center;
-        margin-bottom: 3rem;
-    }
-    .page-header h1 {
-        font-size: 2.2rem;
-        font-weight: 700;
-        color: #1e293b;
-        margin-bottom: 0.5rem;
-    }
-    .page-header p {
-        color: #64748b;
-        font-size: 1.1rem;
-    }
-    .etablissements-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        gap: 1.5rem;
-        margin-bottom: 3rem;
-    }
-    .etablissement-card {
-        background: white;
-        border-radius: 12px;
-        padding: 1.5rem;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-        border: 1px solid #e2e8f0;
-        text-align: center;
-        transition: all 0.3s ease;
-        text-decoration: none;
-        color: inherit;
-        display: block;
-        cursor: pointer;
-    }
-    .etablissement-card:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 4px 15px rgba(0,0,0,0.12);
-        text-decoration: none;
-        color: inherit;
-    }
-    .etablissement-icon {
-        font-size: 2.5rem;
-        margin-bottom: 1rem;
-        opacity: 0.9;
-    }
-    .etablissement-card h3 {
-        font-size: 1.3rem;
-        font-weight: 600;
-        color: #1e293b;
-        margin-bottom: 0.5rem;
-    }
-    .etablissement-card p {
-        color: #64748b;
-        margin-bottom: 1.5rem;
-    }
-    .btn-access {
-        background: #2563eb;
-        color: white;
-        border: none;
-        padding: 0.7rem 1.5rem;
-        border-radius: 8px;
-        font-weight: 500;
-        text-decoration: none;
-        transition: all 0.3s ease;
-        display: inline-block;
-    }
-    .btn-access:hover {
-        background: #1d4ed8;
-        color: white;
-        transform: translateY(-1px);
-    }
-    .stats-rectangle {
-        background: white;
-        border-radius: 12px;
-        padding: 2rem;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-        border: 1px solid #e2e8f0;
-    }
-    .stats-title {
-        font-size: 1.3rem;
-        font-weight: 600;
-        color: #1e293b;
-        margin-bottom: 2rem;
-        text-align: center;
-    }
-    .stats-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 1.5rem;
-        margin-bottom: 1.5rem;
-    }
-    .stat-item {
-        text-align: center;
-        padding: 1rem;
-    }
-    .stat-number {
-        font-size: 2.2rem;
-        font-weight: 700;
-        margin-bottom: 0.5rem;
-    }
-    .stat-label {
-        color: #64748b;
-        font-size: 0.9rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        font-weight: 500;
-    }
-    .text-primary { color: #2563eb; }
-    .text-success { color: #10b981; }
-    .text-warning { color: #f59e0b; }
-    .text-info { color: #06b6d4; }
-    .total-amount {
-        text-align: center;
-        padding-top: 1.5rem;
-        border-top: 1px solid #e2e8f0;
-        margin-top: 1rem;
-    }
-    .total-amount h5 {
-        color: #10b981;
-        font-weight: 600;
-        font-size: 1.2rem;
-        margin: 0;
-    }
-</style>
-
-<div class="main-container">
-    <div class="content-wrapper">
-        <!-- En-tête de page -->
-        <div class="page-header">
-            <h1>Choisir ton Ecole</h1>
-            <p>Gestion scolaire simplifiée</p>
-        </div>
-
-        <!-- Grille des établissements -->
-        <div class="etablissements-grid">
-            <?php foreach($etablissements as $etab): ?>
-            <a href="dashboard.php?etablissement=<?= $etab['id'] ?>" class="etablissement-card">
-                <div class="etablissement-icon">
-                    <?= $etab['type'] == 'complexe' ? '🏫' : '🎓' ?>
-                </div>
-                <h3><?= htmlspecialchars($etab['nom']) ?></h3>
-                <p><?= $etab['type'] == 'complexe' ? 'Complexe Scolaire' : 'Collège' ?></p>
-                <div class="btn-access">
-                    Accéder
-                </div>
-            </a>
-            <?php endforeach; ?>
-        </div>
-
-        <!-- Rectangle des statistiques -->
-        <div class="stats-rectangle">
-            <h5 class="stats-title">Statistiques Globales</h5>
-            
-            <div class="stats-grid">
-                <div class="stat-item">
-                    <div class="stat-number text-primary"><?= $stats['total_etablissements'] ?></div>
-                    <div class="stat-label">Établissements</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-number text-success"><?= $stats['total_classes'] ?></div>
-                    <div class="stat-label">Classes</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-number text-warning"><?= $stats['total_eleves'] ?></div>
-                    <div class="stat-label">Élèves</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-number text-info"><?= $stats['total_paiements'] ?></div>
-                    <div class="stat-label">Paiements</div>
-                </div>
+<div class="hub-container">
+    
+    <!-- Hero Banner de Bienvenue -->
+    <div class="hub-welcome-banner">
+        <div class="welcome-bg-glow"></div>
+        <div class="welcome-content">
+            <div class="welcome-badge">
+                <i class="fas fa-shield-halved"></i> Espace Administrateur · AKWAABA
             </div>
-
-            <?php if ($stats['total_montant'] > 0): ?>
-            <div class="total-amount">
-                <h5>Total collecté : <?= number_format($stats['total_montant'], 0, ',', ' ') ?> FCFA</h5>
+            <h1>Bonjour, <span class="admin-name"><?= htmlspecialchars($_SESSION['admin_username'] ?? 'Admin') ?></span> 👋</h1>
+            <p>Bienvenue sur votre plateforme de gestion scolaire &amp; financière. Sélectionnez un établissement ci-dessous pour piloter son activité.</p>
+        </div>
+        <div class="welcome-date-chip">
+            <div class="status-indicator">
+                <span class="pulse-dot"></span>
+                <span>Système en ligne</span>
             </div>
-            <?php endif; ?>
+            <div class="date-text">
+                <i class="far fa-calendar-alt"></i> <?= date('d/m/Y') ?>
+            </div>
         </div>
     </div>
+
+    <!-- Statistiques globales de synthèse -->
+    <div class="hub-stats-grid">
+        <div class="hub-stat-card">
+            <div class="stat-icon-wrapper bg-gradient-blue">
+                <i class="fas fa-building-columns"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-num"><?= number_format($stats['total_etablissements']) ?></span>
+                <span class="stat-lbl">Établissements</span>
+            </div>
+        </div>
+
+        <div class="hub-stat-card">
+            <div class="stat-icon-wrapper bg-gradient-emerald">
+                <i class="fas fa-chalkboard-user"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-num"><?= number_format($stats['total_classes']) ?></span>
+                <span class="stat-lbl">Classes Actives</span>
+            </div>
+        </div>
+
+        <div class="hub-stat-card">
+            <div class="stat-icon-wrapper bg-gradient-amber">
+                <i class="fas fa-user-graduate"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-num"><?= number_format($stats['total_eleves']) ?></span>
+                <span class="stat-lbl">Élèves Inscrits</span>
+            </div>
+        </div>
+
+        <div class="hub-stat-card">
+            <div class="stat-icon-wrapper bg-gradient-indigo">
+                <i class="fas fa-receipt"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-num"><?= number_format($stats['total_paiements']) ?></span>
+                <span class="stat-lbl">Paiements Enregistrés</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section Sélecteur d'Établissements -->
+    <div class="hub-section-header">
+        <h2><i class="fas fa-school me-2 text-primary"></i>Vos Établissements Scolaires</h2>
+        <p>Cliquez sur l'un des établissements pour accéder à la gestion complète (classes, élèves, quittances &amp; statistiques).</p>
+    </div>
+
+    <div class="etab-cards-grid">
+        <?php foreach($etablissements as $etab): 
+            $isComplexe = ($etab['type'] == 'complexe');
+            $imgSrc = $isComplexe ? 'assets/images/primaire.jpeg' : 'assets/images/college.jpeg';
+            $badgeText = $isComplexe ? '🏫 Complexe Scolaire (Primaire)' : '🎓 Collège Privé (Secondaire)';
+            $badgeColor = $isComplexe ? 'badge-primary' : 'badge-success';
+            $levelDesc = $isComplexe ? 'Classes de CI, CP, CE1, CE2, CM1 et CM2' : 'Classes de 6ème, 5ème, 4ème et 3ème';
+            
+            // Compter les classes et élèves de cet établissement
+            $stmtCount = $pdo->prepare("
+                SELECT COUNT(DISTINCT c.id) as nb_classes, COUNT(DISTINCT el.id) as nb_eleves 
+                FROM classes c 
+                LEFT JOIN eleves el ON c.id = el.classe_id 
+                WHERE c.etablissement_id = ?
+            ");
+            $stmtCount->execute([$etab['id']]);
+            $counts = $stmtCount->fetch(PDO::FETCH_ASSOC);
+        ?>
+        <div class="etab-executive-card">
+            <div class="etab-card-image-header">
+                <img src="<?= $imgSrc ?>" alt="<?= htmlspecialchars($etab['nom']) ?>" class="etab-cover-img">
+                <div class="etab-image-overlay"></div>
+                <span class="etab-badge <?= $badgeColor ?>">
+                    <?= $badgeText ?>
+                </span>
+            </div>
+
+            <div class="etab-card-body">
+                <h3 class="etab-title"><?= htmlspecialchars($etab['nom']) ?></h3>
+                <p class="etab-desc"><?= $levelDesc ?></p>
+
+                <div class="etab-metrics-chips">
+                    <div class="chip">
+                        <i class="fas fa-door-open"></i>
+                        <span><strong><?= $counts['nb_classes'] ?></strong> classes</span>
+                    </div>
+                    <div class="chip">
+                        <i class="fas fa-user-group"></i>
+                        <span><strong><?= $counts['nb_eleves'] ?></strong> élèves</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="etab-card-footer">
+                <a href="dashboard.php?etablissement=<?= $etab['id'] ?>" class="btn-enter-dashboard">
+                    <span>Accéder au Tableau de Bord</span>
+                    <i class="fas fa-arrow-right icon-slide"></i>
+                </a>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+
+    <!-- Banner Financier Global -->
+    <?php if ($stats['total_montant'] > 0): ?>
+    <div class="hub-finance-banner">
+        <div class="finance-banner-info">
+            <span class="finance-lbl"><i class="fas fa-vault me-2"></i>Total Général Recouvré (Tous établissements)</span>
+            <span class="finance-amount"><?= number_format($stats['total_montant'], 0, ',', ' ') ?> <small>FCFA</small></span>
+        </div>
+        <div class="finance-banner-icon">
+            <i class="fas fa-coins"></i>
+        </div>
+    </div>
+    <?php endif; ?>
+
 </div>
 
 <?php include 'includes/footer.php'; ?>
+

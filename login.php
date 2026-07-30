@@ -2,7 +2,6 @@
 session_start();
 include 'includes/config.php';
 
-// Si déjà connecté, rediriger vers l'accueil
 if (isset($_SESSION['admin_logged_in'])) {
     header('Location: index.php');
     exit;
@@ -13,16 +12,15 @@ $error = '';
 if ($_POST) {
     $username = $_POST['username'] ?? '';
     $password = $_POST['password'] ?? '';
-    
+
     if (empty($username) || empty($password)) {
         $error = 'Veuillez remplir tous les champs';
     } else {
         try {
-            // Vérifier les identifiants
             $stmt = $pdo->prepare("SELECT * FROM admins WHERE username = ?");
             $stmt->execute([$username]);
             $admin = $stmt->fetch(PDO::FETCH_ASSOC);
-            
+
             if ($admin && password_verify($password, $admin['password'])) {
                 $_SESSION['admin_logged_in'] = true;
                 $_SESSION['admin_id'] = $admin['id'];
@@ -30,10 +28,10 @@ if ($_POST) {
                 header('Location: index.php');
                 exit;
             } else {
-                $error = 'Identifiants incorrects';
+                $error = 'Identifiant ou mot de passe incorrect';
             }
         } catch (Exception $e) {
-            $error = 'Table admin non trouvée. Exécutez d\'abord create_admin.php';
+            $error = 'Erreur de connexion à la base de données';
         }
     }
 }
@@ -43,96 +41,195 @@ if ($_POST) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connexion - EduFinance Manager</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <style>
-        body {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        .login-card {
-            backdrop-filter: blur(10px);
-            background: rgba(255, 255, 255, 0.95);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 20px;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
-        }
-        .form-control {
-            border: 2px solid #e9ecef;
-            border-radius: 10px;
-            padding: 12px 16px;
-            transition: all 0.3s ease;
-        }
-        .form-control:focus {
-            border-color: #667eea;
-            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
-        }
-        .btn-login {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            border: none;
-            border-radius: 10px;
-            padding: 12px;
-            font-weight: 600;
-            transition: all 0.3s ease;
-        }
-        .btn-login:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
-        }
-        .logo-section {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            border-radius: 20px 20px 0 0;
-            padding: 40px 20px;
-        }
-    </style>
+    <title>Connexion — EduFinance Manager</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="css/login.css" rel="stylesheet">
 </head>
 <body>
-    <div class="container-fluid vh-100 d-flex align-items-center justify-content-center">
-        <div class="row w-100 justify-content-center">
-            <div class="col-md-4 col-lg-3">
-                <div class="card login-card border-0">
-                    <div class="logo-section text-center text-white">
-                        <div class="mb-3">
-                            <i class="fas fa-graduation-cap fa-3x"></i>
-                        </div>
-                        <h3 class="mb-2 fw-bold">Manage your School</h3>
-                        <p class="mb-0 opacity-75">Gestion Scolaire</p>
+
+    <div class="login-page">
+        <div class="login-wrapper">
+            
+            <!-- Panel Gauche : Visual & Branding (Desktop) -->
+            <div class="hero-section">
+                <div class="hero-bg-glow"></div>
+                <div class="hero-grid-pattern"></div>
+
+                <!-- Top Brand -->
+                <div class="hero-brand">
+                    <div class="brand-logo-box">
+                        <i class="fas fa-graduation-cap"></i>
                     </div>
-                    <div class="card-body p-4">
-                        <?php if ($error): ?>
-                        <div class="alert alert-danger">
-                            ❌ <?= htmlspecialchars($error) ?>
-                        </div>
-                        <?php endif; ?>
+                    <div class="brand-meta">
+                        <span class="brand-name">EduFinance Manager</span>
+                        <span class="brand-sub">Établissements AKWAABA · Bénin</span>
+                    </div>
+                </div>
+
+                <!-- Main Content -->
+                <div class="hero-body">
+                    <h1 class="hero-title">
+                        Gestion Scolaire &amp; <span class="gradient-text">Comptabilité Unifiée</span>
+                    </h1>
+                    <p class="hero-subtitle">
+                        Pilotez en temps réel le recouvrement, les inscriptions et la génération de quittances pour le Complexe Scolaire et le Collège.
+                    </p>
+
+                    <!-- Institutional Feature Cards (No fake numbers/amounts) -->
+                    <div class="hero-features-list">
                         
-                        <form method="POST">
-                            <div class="mb-3">
-                                <label for="username" class="form-label">Nom d'utilisateur</label>
-                                <input type="text" class="form-control" id="username" name="username" 
-                                       value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" required>
+                        <div class="feature-card-item">
+                            <div class="feature-item-icon icon-blue">
+                                <i class="fas fa-school"></i>
                             </div>
-                            <div class="mb-4">
-                                <label for="password" class="form-label">Mot de passe</label>
-                                <input type="password" class="form-control" id="password" name="password" required>
+                            <div class="feature-item-content">
+                                <h3>Multi-Établissements AKWAABA</h3>
+                                <p>Gestion centralisée du Complexe Scolaire (CI-CM2) et du Collège Privé (6ème-3ème).</p>
                             </div>
-                            <div class="d-grid">
-                                <button type="submit" class="btn btn-login text-white btn-lg">
-                                    <i class="fas fa-sign-in-alt me-2"></i>
-                                    Se connecter
-                                </button>
+                        </div>
+
+                        <div class="feature-card-item">
+                            <div class="feature-item-icon icon-emerald">
+                                <i class="fas fa-wallet"></i>
                             </div>
-                        </form>
+                            <div class="feature-item-content">
+                                <h3>Suivi des Paiements &amp; Recouvrement</h3>
+                                <p>Contrôle des tranches de scolarité, statuts des règlements et historiques élèves.</p>
+                            </div>
+                        </div>
+
+                        <div class="feature-card-item">
+                            <div class="feature-item-icon icon-indigo">
+                                <i class="fas fa-file-invoice"></i>
+                            </div>
+                            <div class="feature-item-content">
+                                <h3>Quittances &amp; Récépissés Instantanés</h3>
+                                <p>Génération automatique et impression immédiate des quittances officielles.</p>
+                            </div>
+                        </div>
+
                     </div>
-                    <div class="card-footer bg-transparent text-center border-0 pt-0">
-                        <small class="text-muted">
-                            <i class="fas fa-shield-alt me-1"></i>
-                            Connexion sécurisée
-                        </small>
+                </div>
+
+                <!-- Bottom Pills -->
+                <div class="hero-footer-pills">
+                    <div class="pill-item">
+                        <i class="fas fa-school"></i> 2 Établissements
+                    </div>
+                    <div class="pill-item">
+                        <i class="fas fa-file-invoice-dollar"></i> Quittances PDF
+                    </div>
+                    <div class="pill-item">
+                        <i class="fas fa-shield-halved"></i> Accès Sécurisé
                     </div>
                 </div>
             </div>
+
+            <!-- Panel Droit : Formulaire de Connexion -->
+            <div class="form-section">
+                <div class="form-box">
+
+                    <!-- Mobile Brand Header -->
+                    <div class="mobile-logo-header">
+                        <div class="brand-logo-box">
+                            <i class="fas fa-graduation-cap"></i>
+                        </div>
+                        <h2>EduFinance Manager</h2>
+                        <span>Établissements AKWAABA</span>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="form-head">
+                        <div class="secure-badge">
+                            <i class="fas fa-lock"></i> Espace Administrateur
+                        </div>
+                        <h2>Bon retour 👋</h2>
+                        <p>Connectez-vous pour accéder au tableau de bord</p>
+                    </div>
+
+                    <!-- Erreur PHP -->
+                    <?php if ($error): ?>
+                    <div class="alert-box">
+                        <i class="fas fa-circle-exclamation"></i>
+                        <span><?= htmlspecialchars($error) ?></span>
+                    </div>
+                    <?php endif; ?>
+
+                    <!-- Formulaire -->
+                    <form method="POST" action="login.php" autocomplete="off" class="auth-form">
+
+                        <!-- Nom d'utilisateur -->
+                        <div class="form-field">
+                            <label for="username">Nom d'utilisateur</label>
+                            <div class="field-input-group">
+                                <i class="fas fa-user field-icon"></i>
+                                <input
+                                    type="text"
+                                    id="username"
+                                    name="username"
+                                    class="form-control"
+                                    value="<?= htmlspecialchars($_POST['username'] ?? '') ?>"
+                                    placeholder="Ex: admin"
+                                    autofocus
+                                    required>
+                            </div>
+                        </div>
+
+                        <!-- Mot de passe -->
+                        <div class="form-field">
+                            <div class="field-label-row">
+                                <label for="password">Mot de passe</label>
+                                <a href="#" class="forgot-pwd" onclick="alert('Veuillez contacter l\'administrateur réseau AKWAABA pour réinitialiser vos accès.'); return false;">Oublié ?</a>
+                            </div>
+                            <div class="field-input-group">
+                                <i class="fas fa-lock field-icon"></i>
+                                <input
+                                    type="password"
+                                    id="password"
+                                    name="password"
+                                    class="form-control"
+                                    placeholder="••••••••"
+                                    required>
+                                <button type="button" class="pwd-toggle-btn" id="togglePwd" aria-label="Afficher le mot de passe">
+                                    <i class="fas fa-eye" id="eyeIcon"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Options -->
+                        <div class="form-remember">
+                            <label class="custom-checkbox">
+                                <input type="checkbox" name="remember" id="remember" checked>
+                                <span class="check-box"><i class="fas fa-check"></i></span>
+                                <span class="check-label">Se souvenir de moi</span>
+                            </label>
+                        </div>
+
+                        <!-- Bouton -->
+                        <button type="submit" class="btn-primary-login">
+                            <span>Se connecter</span>
+                            <i class="fas fa-arrow-right icon-arrow"></i>
+                        </button>
+
+                    </form>
+
+                    <!-- Footer note -->
+                    <div class="form-footer-info">
+                        <i class="fas fa-shield-cat"></i>
+                        <span>AKWAABA © <?= date('Y') ?> · Connexion Sécurisée</span>
+                    </div>
+
+                </div>
+            </div>
+
         </div>
     </div>
+
+    <script src="js/login.js"></script>
 </body>
 </html>
+
+
